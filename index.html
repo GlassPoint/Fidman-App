@@ -110,6 +110,7 @@ body.markMode .sortRow{cursor:pointer}body.markMode .handle{opacity:.25}
 <script>
 firebase.initializeApp({apiKey:"AIzaSyB4LwsoDZULSzUqS36mzvKaiCnkQnFLJww",authDomain:"java-glass.firebaseapp.com",projectId:"java-glass",storageBucket:"java-glass.firebasestorage.app",messagingSenderId:"761162310426",appId:"1:761162310426:web:fab63fbd69854c633a02a3"});
 const db=firebase.firestore(),storage=firebase.storage();
+const CLOUD_NAME="n7x3izag",UPLOAD_PRESET="javaglass_video";
 const NAMES={A:"Glass Clip Spider",B:"Rubber Strip",C:"Rubber Strip Magnetic",D:"Securing Clip",E:"Bathroom Clip",F:"Small Hanging Wheel",G:"Door Handle",H:"Floor Spring",I:"Door Clamp",J:"Door Lock",K:"Three Words Hinge",L:"Wall Clamp",M:"Top Shaft Pivot",N:"Automatic Door Accessories",O:"Glass Clamp",P:"Glass Hanging Wheel",Q:"Wall Bracket",R:"Swimming Pool Clip",S:"Handle",T:"Glass Clamp Sliding Door",U:"Handrail Nails",V:"Magnetic Strip",W:"Glass Clamp Four Claw",X:"Door Channel Combo XY+YZ",Y:"Sliding Door Frame",Z:"U Channel",a:"Pipe Connector",b:"Pipe",c:"Pipe Bracket"};
 const DATA=`A|Z-090A|6500
 B|Z-2009 10MM|5000
@@ -270,12 +271,19 @@ $("edPhotoFile").onchange=()=>{const f=$("edPhotoFile").files[0];if(f){$("edPhot
 $("edVideoUrl").oninput=()=>showVideoPreview($("edVideoUrl").value.trim());
 $("edVideoFile").onchange=()=>{const f=$("edVideoFile").files[0];if(f)showVideoPreview(URL.createObjectURL(f))};
 function uploadVideo(id,file){return new Promise((resolve,reject)=>{
-const ref=storage.ref("videos/"+id+"_"+Date.now()+"_"+file.name.replace(/[^\w.\-]/g,"_"));
-const task=ref.put(file);
-task.on("state_changed",
-s=>{$("edMsg").textContent="Ina-upload video... "+Math.round(s.bytesTransferred/s.totalBytes*100)+"%"},
-reject,
-()=>task.snapshot.ref.getDownloadURL().then(resolve).catch(reject))})}
+const fd=new FormData();
+fd.append("file",file);
+fd.append("upload_preset",UPLOAD_PRESET);
+fd.append("public_id","kifaa_"+id+"_"+Date.now());
+const xhr=new XMLHttpRequest();
+xhr.open("POST","https://api.cloudinary.com/v1_1/"+CLOUD_NAME+"/video/upload");
+xhr.upload.onprogress=e=>{if(e.lengthComputable)$("edMsg").textContent="Ina-upload video Cloudinary... "+Math.round(e.loaded/e.total*100)+"%"};
+xhr.onload=()=>{try{const d=JSON.parse(xhr.responseText);
+if(xhr.status>=200&&xhr.status<300&&d.secure_url)resolve(d.secure_url);
+else reject(new Error((d.error&&d.error.message)||"Cloudinary imekataa ("+xhr.status+")"))}
+catch(err){reject(new Error("Cloudinary jibu halieleweki ("+xhr.status+")"))}};
+xhr.onerror=()=>reject(new Error("Mtandao umekata wakati wa upload"));
+xhr.send(fd)})}
 async function getVideoUrl(id){const f=$("edVideoFile").files[0];
 if(f)return await uploadVideo(id,f);
 return $("edVideoUrl").value.trim()}
