@@ -24,6 +24,7 @@ td input{min-width:65px;padding:7px}.scroll{overflow-x:auto}
 #edPhotoPreview{width:100%;max-height:240px;object-fit:cover;border-radius:14px;margin-top:10px;display:none}
 #edVideoPreview{display:none;margin-top:10px}
 #edVideoPreview video,#edVideoPreview iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:14px;background:#000}
+#edVideoDesc{min-height:70px}
 .sortBtns{display:flex;gap:8px;margin:10px 0}.sortBtns button{flex:1}
 .sortBtns button.on{background:#06152e;color:#fff;outline:3px solid #ff6a00}
 .sortRow{display:flex;align-items:center;gap:10px;padding:9px;border-bottom:1px solid #eee;background:#fff}
@@ -70,6 +71,8 @@ body.markMode .sortRow{cursor:pointer}body.markMode .handle{opacity:.25}
 <label>Video link (YouTube au MP4)</label><input id="edVideoUrl" placeholder="Paste link ya video hapa">
 <label>Au upload video kutoka simu</label><input id="edVideoFile" type="file" accept="video/*">
 <div id="edVideoPreview"></div>
+<label>Description ya video</label>
+<textarea id="edVideoDesc" placeholder="Mfano: Glass Clip Spider"></textarea>
 <button class="danger" style="margin-top:10px" onclick="clearVideo()">FUTA VIDEO</button><br><br>
 <button onclick="saveProduct()">SAVE EDIT</button>
 <button class="orange" onclick="addProduct()">+ ADD KIPYA</button>
@@ -205,7 +208,7 @@ O|Z-3003 304|10000
 O|Z-3003 BLACK|15000
 c|Z-3127 25#|15000
 c|Z-3127 25# BLACK|20000`;
-let catalog=DATA.split("\n").map((r,i)=>{const x=r.split("|");return{id:i+1,name:NAMES[x[0]],code:x[1],price:+x[2],photoUrl:"",videoUrl:"",sortOrder:i+1}});
+let catalog=DATA.split("\n").map((r,i)=>{const x=r.split("|");return{id:i+1,name:NAMES[x[0]],code:x[1],price:+x[2],photoUrl:"",videoUrl:"",videoDesc:NAMES[x[0]],sortOrder:i+1}});
 const $=id=>document.getElementById(id),money=n=>Math.round(n).toLocaleString();
 let lines=[],mode="original",justLoggedIn=false,sortMode="drag",markedId=null,photoCleared=false;
 const unit=l=>l.base+l.add;
@@ -268,7 +271,7 @@ w.innerHTML=m?`<iframe src="https://www.youtube.com/embed/${m[1]}?rel=0" allowfu
 w.style.display="block"}
 function clearPhoto(){photoCleared=true;$("edPhotoFile").value="";const img=$("edPhotoPreview");img.removeAttribute("src");img.style.display="none";$("edMsg").textContent="Picha imeondolewa, bonyeza SAVE EDIT. Video inabaki"}
 function clearVideo(){$("edVideoUrl").value="";$("edVideoFile").value="";showVideoPreview("");$("edMsg").textContent="Video imeondolewa, bonyeza SAVE EDIT. Picha inabaki"}
-function fillEditor(){const x=catalog.find(v=>v.id==$("edPick").value);if(!x)return;photoCleared=false;$("edName").value=x.name;$("edCode").value=x.code;$("edPrice").value=x.price;$("edPhotoFile").value="";$("edVideoUrl").value=x.videoUrl||"";$("edVideoFile").value="";showVideoPreview(x.videoUrl||"");const img=$("edPhotoPreview");if(x.photoUrl){img.src=x.photoUrl;img.style.display="block"}else{img.removeAttribute("src");img.style.display="none"}}
+function fillEditor(){const x=catalog.find(v=>v.id==$("edPick").value);if(!x)return;photoCleared=false;$("edName").value=x.name;$("edCode").value=x.code;$("edPrice").value=x.price;$("edPhotoFile").value="";$("edVideoUrl").value=x.videoUrl||"";$("edVideoDesc").value=x.videoDesc||x.name;$("edVideoFile").value="";showVideoPreview(x.videoUrl||"");const img=$("edPhotoPreview");if(x.photoUrl){img.src=x.photoUrl;img.style.display="block"}else{img.removeAttribute("src");img.style.display="none"}}
 $("edPick").onchange=fillEditor;
 $("edPhotoFile").onchange=()=>{const f=$("edPhotoFile").files[0];if(f){photoCleared=false;$("edPhotoPreview").src=URL.createObjectURL(f);$("edPhotoPreview").style.display="block"}};
 $("edVideoUrl").oninput=()=>showVideoPreview($("edVideoUrl").value.trim());
@@ -292,9 +295,9 @@ if(f)return await uploadVideo(id,f);
 return $("edVideoUrl").value.trim()}
 db.collection("catalogueProducts").onSnapshot(snap=>{if(!snap.empty){catalog=snap.docs.map(d=>{const p=d.data();return{...p,id:+p.id||+d.id}});refreshSelects()}});
 db.collection("catalogueReceivers").onSnapshot(snap=>{$("rcList").innerHTML=snap.docs.map(d=>{const r=d.data();return`<div class="rc"><img src="${r.photoUrl||""}" onerror="this.outerHTML='👤'"><br><b>${r.name}</b><br><small>${r.phone}</small><br><button class="secondary" onclick="delReceiver('${d.id}')">Futa</button></div>`}).join("")});
-async function seedProducts(){if(!firebase.auth().currentUser){alert("Login kwanza");return}$("edMsg").textContent="Inaupload vifaa...";const batch=db.batch();sortedCat().forEach((x,i)=>batch.set(db.collection("catalogueProducts").doc(String(x.id)),{...x,videoUrl:x.videoUrl||"",sortOrder:x.sortOrder??i+1},{merge:true}));await batch.commit();$("edMsg").textContent="Vifaa 90 vimeupload Firebase ✅"}
-async function saveProduct(){const id=+$("edPick").value,old=catalog.find(x=>x.id===id),f=$("edPhotoFile").files[0];$("edMsg").textContent="Inasave...";try{const photoUrl=f?await compressPhoto(f,600):(photoCleared?"":(old.photoUrl||""));const videoUrl=await getVideoUrl(id);await db.collection("catalogueProducts").doc(String(id)).set({id,name:$("edName").value.trim(),code:$("edCode").value.trim(),price:+$("edPrice").value||0,photoUrl,videoUrl,sortOrder:old.sortOrder??id});photoCleared=false;$("edVideoFile").value="";$("edVideoUrl").value=videoUrl;showVideoPreview(videoUrl);$("edMsg").textContent="Imesave Firebase ✅"}catch(e){$("edMsg").textContent="Imeshindwa: "+e.message}}
-async function addProduct(){try{const id=Math.max(...catalog.map(x=>x.id))+1,f=$("edPhotoFile").files[0],photoUrl=f?await compressPhoto(f,600):"";$("edMsg").textContent="Inasave...";const videoUrl=await getVideoUrl(id);await db.collection("catalogueProducts").doc(String(id)).set({id,name:$("edName").value.trim()||"Kifaa Kipya",code:$("edCode").value.trim()||"Z-NEW",price:+$("edPrice").value||0,photoUrl,videoUrl,sortOrder:Math.max(...catalog.map(x=>x.sortOrder??x.id))+1});$("edMsg").textContent="Kifaa kipya kimeongezwa ✅"}catch(e){$("edMsg").textContent="Imeshindwa: "+e.message}}
+async function seedProducts(){if(!firebase.auth().currentUser){alert("Login kwanza");return}$("edMsg").textContent="Inaupload vifaa...";const batch=db.batch();sortedCat().forEach((x,i)=>batch.set(db.collection("catalogueProducts").doc(String(x.id)),{...x,videoUrl:x.videoUrl||"",videoDesc:x.videoDesc||x.name,sortOrder:x.sortOrder??i+1},{merge:true}));await batch.commit();$("edMsg").textContent="Vifaa 90 vimeupload Firebase ✅"}
+async function saveProduct(){const id=+$("edPick").value,old=catalog.find(x=>x.id===id),f=$("edPhotoFile").files[0];$("edMsg").textContent="Inasave...";try{const photoUrl=f?await compressPhoto(f,600):(photoCleared?"":(old.photoUrl||""));const videoUrl=await getVideoUrl(id);await db.collection("catalogueProducts").doc(String(id)).set({id,name:$("edName").value.trim(),code:$("edCode").value.trim(),price:+$("edPrice").value||0,photoUrl,videoUrl,videoDesc:$("edVideoDesc").value.trim()||$("edName").value.trim(),sortOrder:old.sortOrder??id});photoCleared=false;$("edVideoFile").value="";$("edVideoUrl").value=videoUrl;showVideoPreview(videoUrl);$("edMsg").textContent="Imesave Firebase ✅"}catch(e){$("edMsg").textContent="Imeshindwa: "+e.message}}
+async function addProduct(){try{const id=Math.max(...catalog.map(x=>x.id))+1,f=$("edPhotoFile").files[0],photoUrl=f?await compressPhoto(f,600):"";$("edMsg").textContent="Inasave...";const videoUrl=await getVideoUrl(id);await db.collection("catalogueProducts").doc(String(id)).set({id,name:$("edName").value.trim()||"Kifaa Kipya",code:$("edCode").value.trim()||"Z-NEW",price:+$("edPrice").value||0,photoUrl,videoUrl,videoDesc:$("edVideoDesc").value.trim()||$("edName").value.trim()||"Kifaa Kipya",sortOrder:Math.max(...catalog.map(x=>x.sortOrder??x.id))+1});$("edMsg").textContent="Kifaa kipya kimeongezwa ✅"}catch(e){$("edMsg").textContent="Imeshindwa: "+e.message}}
 async function deleteProduct(){if(!confirm("Futa kifaa hiki chote?"))return;await db.collection("catalogueProducts").doc($("edPick").value).delete();$("edMsg").textContent="Kimefutwa"}
 async function addReceiver(){const name=$("rcName").value.trim(),phone=$("rcPhone").value.replace(/\D/g,""),f=$("rcPhotoFile").files[0];if(!name||!phone){alert("Jaza jina na namba");return}try{const photoUrl=f?await compressPhoto(f,300):"";await db.collection("catalogueReceivers").doc(phone).set({name,phone,photoUrl});alert("Mpokeaji ameongezwa ✅")}catch(e){alert("Imeshindwa: "+e.message)}}
 async function delReceiver(id){await db.collection("catalogueReceivers").doc(id).delete()}
