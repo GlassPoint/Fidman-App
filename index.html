@@ -21,6 +21,8 @@ td input{min-width:65px;padding:7px}.scroll{overflow-x:auto}
 #status,#edMsg,#sortMsg{font-weight:800;color:#1455a0;margin-top:9px}
 #app{display:none}
 #edPhotoPreview{width:100%;max-height:240px;object-fit:cover;border-radius:14px;margin-top:10px;display:none}
+#edVideoPreview{display:none;margin-top:10px}
+#edVideoPreview video,#edVideoPreview iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:14px;background:#000}
 .sortBtns{display:flex;gap:8px;margin:10px 0}.sortBtns button{flex:1}
 .sortBtns button.on{background:#06152e;color:#fff;outline:3px solid #ff6a00}
 .sortRow{display:flex;align-items:center;gap:10px;padding:9px;border-bottom:1px solid #eee;background:#fff}
@@ -62,9 +64,13 @@ body.markMode .sortRow{cursor:pointer}body.markMode .handle{opacity:.25}
 <label>Jina halisi</label><input id="edName"><label>Code</label><input id="edCode">
 <label>Bei Original</label><input id="edPrice" type="number">
 <label>Picha ya kifaa</label><input id="edPhotoFile" type="file" accept="image/*">
-<img id="edPhotoPreview"><br>
+<img id="edPhotoPreview">
+<label>Video link (YouTube au MP4)</label><input id="edVideoUrl" placeholder="Paste link ya video hapa">
+<label>Au upload video kutoka simu</label><input id="edVideoFile" type="file" accept="video/*">
+<div id="edVideoPreview"></div><br>
 <button onclick="saveProduct()">SAVE EDIT</button>
 <button class="orange" onclick="addProduct()">+ ADD KIPYA</button>
+<button class="secondary" onclick="clearVideo()">FUTA VIDEO</button>
 <button class="secondary" onclick="deleteProduct()">FUTA</button><p id="edMsg"></p></div>
 <div class="panel"><h2>WAPOKEAJI WA ORDER</h2>
 <label>Jina</label><input id="rcName" placeholder="Khaled TH">
@@ -100,9 +106,10 @@ body.markMode .sortRow{cursor:pointer}body.markMode .handle{opacity:.25}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
 <script>
 firebase.initializeApp({apiKey:"AIzaSyB4LwsoDZULSzUqS36mzvKaiCnkQnFLJww",authDomain:"java-glass.firebaseapp.com",projectId:"java-glass",storageBucket:"java-glass.firebasestorage.app",messagingSenderId:"761162310426",appId:"1:761162310426:web:fab63fbd69854c633a02a3"});
-const db=firebase.firestore();
+const db=firebase.firestore(),storage=firebase.storage();
 const NAMES={A:"Glass Clip Spider",B:"Rubber Strip",C:"Rubber Strip Magnetic",D:"Securing Clip",E:"Bathroom Clip",F:"Small Hanging Wheel",G:"Door Handle",H:"Floor Spring",I:"Door Clamp",J:"Door Lock",K:"Three Words Hinge",L:"Wall Clamp",M:"Top Shaft Pivot",N:"Automatic Door Accessories",O:"Glass Clamp",P:"Glass Hanging Wheel",Q:"Wall Bracket",R:"Swimming Pool Clip",S:"Handle",T:"Glass Clamp Sliding Door",U:"Handrail Nails",V:"Magnetic Strip",W:"Glass Clamp Four Claw",X:"Door Channel Combo XY+YZ",Y:"Sliding Door Frame",Z:"U Channel",a:"Pipe Connector",b:"Pipe",c:"Pipe Bracket"};
 const DATA=`A|Z-090A|6500
 B|Z-2009 10MM|5000
@@ -195,7 +202,7 @@ O|Z-3003 304|10000
 O|Z-3003 BLACK|15000
 c|Z-3127 25#|15000
 c|Z-3127 25# BLACK|20000`;
-let catalog=DATA.split("\n").map((r,i)=>{const x=r.split("|");return{id:i+1,name:NAMES[x[0]],code:x[1],price:+x[2],photoUrl:"",sortOrder:i+1}});
+let catalog=DATA.split("\n").map((r,i)=>{const x=r.split("|");return{id:i+1,name:NAMES[x[0]],code:x[1],price:+x[2],photoUrl:"",videoUrl:"",sortOrder:i+1}});
 const $=id=>document.getElementById(id),money=n=>Math.round(n).toLocaleString();
 let lines=[],mode="original",justLoggedIn=false,sortMode="drag",markedId=null;
 const unit=l=>l.base+l.add;
@@ -250,14 +257,33 @@ try{const batch=db.batch();[a,b].forEach(x=>batch.set(db.collection("cataloguePr
 await batch.commit();$("sortMsg").textContent="Vimebadilishana nafasi, kwa mteja vimebadilika ✅"}
 catch(e){$("sortMsg").textContent="Imeshindwa: "+e.message}}
 function refreshSelects(){["pick","edPick"].forEach(id=>{const s=$(id),v=s.value;s.innerHTML="";sortedCat().forEach(x=>s.add(new Option(x.code+" — "+x.name,x.id)));if(v)s.value=v});fillEditor();renderSort()}
-function fillEditor(){const x=catalog.find(v=>v.id==$("edPick").value);if(!x)return;$("edName").value=x.name;$("edCode").value=x.code;$("edPrice").value=x.price;$("edPhotoFile").value="";const img=$("edPhotoPreview");if(x.photoUrl){img.src=x.photoUrl;img.style.display="block"}else{img.removeAttribute("src");img.style.display="none"}}
+function showVideoPreview(url){const w=$("edVideoPreview");w.innerHTML="";
+if(!url){w.style.display="none";return}
+const m=url.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{6,})/);
+w.innerHTML=m?`<iframe src="https://www.youtube.com/embed/${m[1]}?rel=0" allowfullscreen allow="autoplay;encrypted-media"></iframe>`
+:`<video controls playsinline preload="metadata" src="${url}"></video>`;
+w.style.display="block"}
+function clearVideo(){$("edVideoUrl").value="";$("edVideoFile").value="";showVideoPreview("");$("edMsg").textContent="Video imeondolewa, bonyeza SAVE EDIT"}
+function fillEditor(){const x=catalog.find(v=>v.id==$("edPick").value);if(!x)return;$("edName").value=x.name;$("edCode").value=x.code;$("edPrice").value=x.price;$("edPhotoFile").value="";$("edVideoUrl").value=x.videoUrl||"";$("edVideoFile").value="";showVideoPreview(x.videoUrl||"");const img=$("edPhotoPreview");if(x.photoUrl){img.src=x.photoUrl;img.style.display="block"}else{img.removeAttribute("src");img.style.display="none"}}
 $("edPick").onchange=fillEditor;
 $("edPhotoFile").onchange=()=>{const f=$("edPhotoFile").files[0];if(f){$("edPhotoPreview").src=URL.createObjectURL(f);$("edPhotoPreview").style.display="block"}};
+$("edVideoUrl").oninput=()=>showVideoPreview($("edVideoUrl").value.trim());
+$("edVideoFile").onchange=()=>{const f=$("edVideoFile").files[0];if(f)showVideoPreview(URL.createObjectURL(f))};
+function uploadVideo(id,file){return new Promise((resolve,reject)=>{
+const ref=storage.ref("videos/"+id+"_"+Date.now()+"_"+file.name.replace(/[^\w.\-]/g,"_"));
+const task=ref.put(file);
+task.on("state_changed",
+s=>{$("edMsg").textContent="Ina-upload video... "+Math.round(s.bytesTransferred/s.totalBytes*100)+"%"},
+reject,
+()=>task.snapshot.ref.getDownloadURL().then(resolve).catch(reject))})}
+async function getVideoUrl(id){const f=$("edVideoFile").files[0];
+if(f)return await uploadVideo(id,f);
+return $("edVideoUrl").value.trim()}
 db.collection("catalogueProducts").onSnapshot(snap=>{if(!snap.empty){catalog=snap.docs.map(d=>{const p=d.data();return{...p,id:+p.id||+d.id}});refreshSelects()}});
 db.collection("catalogueReceivers").onSnapshot(snap=>{$("rcList").innerHTML=snap.docs.map(d=>{const r=d.data();return`<div class="rc"><img src="${r.photoUrl||""}" onerror="this.outerHTML='👤'"><br><b>${r.name}</b><br><small>${r.phone}</small><br><button class="secondary" onclick="delReceiver('${d.id}')">Futa</button></div>`}).join("")});
-async function seedProducts(){if(!firebase.auth().currentUser){alert("Login kwanza");return}$("edMsg").textContent="Inaupload vifaa...";const batch=db.batch();sortedCat().forEach((x,i)=>batch.set(db.collection("catalogueProducts").doc(String(x.id)),{...x,sortOrder:x.sortOrder??i+1},{merge:true}));await batch.commit();$("edMsg").textContent="Vifaa 90 vimeupload Firebase ✅"}
-async function saveProduct(){const id=+$("edPick").value,old=catalog.find(x=>x.id===id),f=$("edPhotoFile").files[0];$("edMsg").textContent="Inasave...";try{const photoUrl=f?await compressPhoto(f,600):(old.photoUrl||"");await db.collection("catalogueProducts").doc(String(id)).set({id,name:$("edName").value.trim(),code:$("edCode").value.trim(),price:+$("edPrice").value||0,photoUrl,sortOrder:old.sortOrder??id});$("edMsg").textContent="Imesave Firebase ✅"}catch(e){$("edMsg").textContent="Imeshindwa: "+e.message}}
-async function addProduct(){const id=Math.max(...catalog.map(x=>x.id))+1,f=$("edPhotoFile").files[0],photoUrl=f?await compressPhoto(f,600):"";await db.collection("catalogueProducts").doc(String(id)).set({id,name:$("edName").value.trim()||"Kifaa Kipya",code:$("edCode").value.trim()||"Z-NEW",price:+$("edPrice").value||0,photoUrl,sortOrder:Math.max(...catalog.map(x=>x.sortOrder??x.id))+1});$("edMsg").textContent="Kifaa kipya kimeongezwa ✅"}
+async function seedProducts(){if(!firebase.auth().currentUser){alert("Login kwanza");return}$("edMsg").textContent="Inaupload vifaa...";const batch=db.batch();sortedCat().forEach((x,i)=>batch.set(db.collection("catalogueProducts").doc(String(x.id)),{...x,videoUrl:x.videoUrl||"",sortOrder:x.sortOrder??i+1},{merge:true}));await batch.commit();$("edMsg").textContent="Vifaa 90 vimeupload Firebase ✅"}
+async function saveProduct(){const id=+$("edPick").value,old=catalog.find(x=>x.id===id),f=$("edPhotoFile").files[0];$("edMsg").textContent="Inasave...";try{const photoUrl=f?await compressPhoto(f,600):(old.photoUrl||"");const videoUrl=await getVideoUrl(id);await db.collection("catalogueProducts").doc(String(id)).set({id,name:$("edName").value.trim(),code:$("edCode").value.trim(),price:+$("edPrice").value||0,photoUrl,videoUrl,sortOrder:old.sortOrder??id});$("edVideoFile").value="";$("edVideoUrl").value=videoUrl;showVideoPreview(videoUrl);$("edMsg").textContent="Imesave Firebase ✅"}catch(e){$("edMsg").textContent="Imeshindwa: "+e.message}}
+async function addProduct(){try{const id=Math.max(...catalog.map(x=>x.id))+1,f=$("edPhotoFile").files[0],photoUrl=f?await compressPhoto(f,600):"";$("edMsg").textContent="Inasave...";const videoUrl=await getVideoUrl(id);await db.collection("catalogueProducts").doc(String(id)).set({id,name:$("edName").value.trim()||"Kifaa Kipya",code:$("edCode").value.trim()||"Z-NEW",price:+$("edPrice").value||0,photoUrl,videoUrl,sortOrder:Math.max(...catalog.map(x=>x.sortOrder??x.id))+1});$("edMsg").textContent="Kifaa kipya kimeongezwa ✅"}catch(e){$("edMsg").textContent="Imeshindwa: "+e.message}}
 async function deleteProduct(){if(!confirm("Futa kifaa hiki?"))return;await db.collection("catalogueProducts").doc($("edPick").value).delete();$("edMsg").textContent="Kimefutwa"}
 async function addReceiver(){const name=$("rcName").value.trim(),phone=$("rcPhone").value.replace(/\D/g,""),f=$("rcPhotoFile").files[0];if(!name||!phone){alert("Jaza jina na namba");return}try{const photoUrl=f?await compressPhoto(f,300):"";await db.collection("catalogueReceivers").doc(phone).set({name,phone,photoUrl});alert("Mpokeaji ameongezwa ✅")}catch(e){alert("Imeshindwa: "+e.message)}}
 async function delReceiver(id){await db.collection("catalogueReceivers").doc(id).delete()}
